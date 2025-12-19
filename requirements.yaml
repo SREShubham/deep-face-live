@@ -1,0 +1,150 @@
+# Deep-Live-Cam Requirements Configuration
+# This file documents all dependencies and their purposes
+
+# Core Python Version
+python: ">=3.10,<3.13"  # 3.10-3.12 recommended; 3.13 may have compatibility issues
+
+# Core Dependencies
+core:
+  numpy: ">=1.24.0"
+  opencv-python: ">=4.8.0"  # Video capture, frame processing, image manipulation
+  Pillow: ">=10.0.0"  # Image conversion for UI display
+  
+# UI Framework
+ui:
+  customtkinter: ">=5.2.0"  # Modern tkinter replacement for GUI
+  pillow: ">=10.0.0"  # Required for CTkImage
+
+# Face Detection & Analysis
+face_processing:
+  insightface: ">=0.7.3"  # Face detection, recognition, and analysis
+  onnxruntime: ">=1.17.0"  # Generic ONNX runtime
+  
+# GPU/Acceleration Providers (Platform-Specific)
+# Choose ONE based on your hardware:
+
+# Apple Silicon (M1/M2/M3+) - RECOMMENDED
+macos_apple_silicon:
+  onnxruntime-silicon: ">=1.17.0"  # CoreML-enabled runtime for Apple Silicon
+  
+# NVIDIA GPU
+nvidia_gpu:
+  onnxruntime-gpu: ">=1.17.0"  # CUDA-enabled runtime
+  torch: ">=2.0.0"  # Optional, for advanced GPU features
+  
+# AMD GPU  
+amd_gpu:
+  onnxruntime-directml: ">=1.17.0"  # DirectML for AMD/Intel integrated graphics
+  
+# CPU Only (Fallback)
+cpu_only:
+  onnxruntime: ">=1.17.0"  # CPU-only ONNX runtime
+
+# Optional Dependencies
+optional:
+  tqdm: ">=4.66.0"  # Progress bars (optional)
+  pydantic: ">=2.0.0"  # Configuration validation (optional)
+
+# Development Dependencies (Optional)
+development:
+  pytest: ">=7.4.0"
+  black: ">=23.0.0"  # Code formatting
+  flake8: ">=6.0.0"  # Code linting
+  mypy: ">=1.5.0"  # Type checking
+
+# Performance Tuning Parameters
+# These can be adjusted in modules/ui.py for better performance
+
+performance_defaults:
+  # Video capture settings
+  camera_resolution: "640x360"  # Width x Height (lower = faster)
+  camera_fps: 30  # Frames per second to capture
+  camera_buffer_size: 1  # Minimize buffering for low latency
+  
+  # Processing settings
+  frame_skip_rate: 2  # Process every Nth frame (higher = faster, lower = smoother)
+  face_detection_size: 640  # Keep at 640 for CoreML on Apple Silicon
+  
+  # Display settings
+  display_update_interval: 2  # Update display every N frames (higher = faster)
+  display_resolution: "640x360"  # Match camera for efficiency
+  
+  # Interpolation
+  resize_interpolation: "linear"  # linear (fast) or lanczos (better quality)
+
+# Execution Providers (in order of preference)
+execution_providers:
+  - name: "coreml"
+    platform: "macOS Apple Silicon"
+    performance: "HIGH"
+    notes: "Native acceleration on M1/M2/M3+"
+    
+  - name: "cuda"
+    platform: "NVIDIA GPU"
+    performance: "VERY_HIGH"
+    notes: "Best for NVIDIA RTX series"
+    requirement: "NVIDIA CUDA Toolkit"
+    
+  - name: "directml"
+    platform: "Windows AMD/Intel iGPU"
+    performance: "MEDIUM"
+    notes: "Good for AMD and Intel integrated graphics"
+    
+  - name: "cpu"
+    platform: "Any"
+    performance: "LOW"
+    notes: "Fallback option, very slow"
+
+# Recommended System Requirements
+system_requirements:
+  minimum:
+    ram: "4GB"
+    cpu: "Intel i5 or equivalent"
+    storage: "5GB"
+    notes: "Minimal performance, CPU only"
+    
+  recommended:
+    ram: "8GB"
+    cpu: "Intel i7 or equivalent / Apple Silicon"
+    gpu: "NVIDIA RTX 3060 or Apple Silicon M1+"
+    storage: "10GB"
+    notes: "Good real-time performance"
+    
+  optimal:
+    ram: "16GB+"
+    cpu: "Intel i9 / Apple Silicon M3+"
+    gpu: "NVIDIA RTX 4090 / Apple Silicon M3 Max"
+    storage: "20GB SSD"
+    notes: "Excellent performance, multiple simultaneous streams"
+
+# Platform-Specific Notes
+platforms:
+  macos:
+    requirements:
+      - "Python 3.10+ (Intel or Apple Silicon)"
+      - "Xcode Command Line Tools: xcode-select --install"
+      - "ffmpeg: brew install ffmpeg"
+    optimization: "Use onnxruntime-silicon for Apple Silicon (10x faster)"
+    common_issues:
+      - "LibOpenGL error: Install Xcode CLT"
+      - "Module not found: Check virtual environment is activated"
+      
+  windows:
+    requirements:
+      - "Python 3.10+"
+      - "Visual Studio 2022 C++ Build Tools"
+      - "ffmpeg (from ffmpeg.org or chocolatey)"
+    optimization: "Use onnxruntime-gpu for NVIDIA, onnxruntime-directml for AMD"
+    common_issues:
+      - "CUDA not found: Install NVIDIA CUDA Toolkit"
+      - "tkinter import error: Reinstall Python with tcl/tk support"
+      
+  linux:
+    requirements:
+      - "Python 3.10+"
+      - "libsm6, libxext6 (Ubuntu: apt-get install libsm6 libxext6)"
+      - "ffmpeg: apt-get install ffmpeg"
+    optimization: "Use onnxruntime-gpu for NVIDIA"
+    common_issues:
+      - "Display issues: Install missing X11 libraries"
+      - "GPU not detected: Check CUDA installation"
