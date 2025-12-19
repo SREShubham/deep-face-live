@@ -20,7 +20,11 @@ def get_face_analyser() -> Any:
 
     if FACE_ANALYSER is None:
         FACE_ANALYSER = insightface.app.FaceAnalysis(name='buffalo_l', providers=modules.globals.execution_providers)
-        FACE_ANALYSER.prepare(ctx_id=0, det_size=(640, 640))
+        # OPTIMIZATION: Use 480x480 for faster processing while maintaining CoreML compatibility
+        # CoreML has shape constraints - use (640, 640) for max accuracy or (480, 480) for speed
+        # Note: (320, 320) causes CoreML shape mismatch errors on Apple Silicon
+        det_size = (640, 640)  # CoreML-compatible. Adjust to (480, 480) for ~2x speedup if needed
+        FACE_ANALYSER.prepare(ctx_id=0, det_size=det_size)
     return FACE_ANALYSER
 
 

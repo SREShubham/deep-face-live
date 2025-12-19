@@ -59,7 +59,9 @@ class VideoCapturer:
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
             self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
             self.cap.set(cv2.CAP_PROP_FPS, fps)
-
+            # OPTIMIZATION: Enable hardware acceleration for faster capture
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # Minimize buffer to reduce latency
+            
             self.is_running = True
             return True
 

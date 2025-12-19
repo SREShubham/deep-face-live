@@ -951,11 +951,11 @@ def create_webcam_preview(camera_index: int):
     global preview_label, PREVIEW
 
     cap = VideoCapturer(camera_index)
-    if not cap.start(PREVIEW_DEFAULT_WIDTH, PREVIEW_DEFAULT_HEIGHT, 60):
+    if not cap.start(640, 360, 30):
         update_status("Failed to start camera")
         return
 
-    preview_label.configure(width=PREVIEW_DEFAULT_WIDTH, height=PREVIEW_DEFAULT_HEIGHT)
+    preview_label.configure(width=640, height=360)
     PREVIEW.deiconify()
 
     frame_processors = get_frame_processors_modules(modules.globals.frame_processors)
@@ -964,75 +964,100 @@ def create_webcam_preview(camera_index: int):
     fps_update_interval = 0.5
     frame_count = 0
     fps = 0
+    frame_skip_counter = 0
+    frame_skip_rate = 2  # Process every 2nd frame
+    last_processed_frame = None
+    
+    # Load source image once at startup
+    if modules.globals.source_path and not modules.globals.map_faces:
+        try:
+            src_img = cv2.imread(modules.globals.source_path)
+            if src_img is not None:
+                source_image = get_one_face(src_img)
+        except Exception as e:
+            print(f"Error loading source: {e}")
+            source_image = None
 
     while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
+        try:
+            ret, frame = cap.read()
+            if not ret:
+                break
 
-        temp_frame = frame.copy()
+            temp_frame = frame.copy()
 
-        if modules.globals.live_mirror:
-            temp_frame = cv2.flip(temp_frame, 1)
+            if modules.globals.live_mirror:
+                temp_frame = cv2.flip(temp_frame, 1)
 
-        if modules.globals.live_resizable:
-            temp_frame = fit_image_to_size(
-                temp_frame, PREVIEW.winfo_width(), PREVIEW.winfo_height()
-            )
+            # Resize to display size
+            temp_frame = cv2.resize(temp_frame, (640, 360), interpolation=cv2.INTER_LINEAR)
 
-        else:
-            temp_frame = fit_image_to_size(
-                temp_frame, PREVIEW.winfo_width(), PREVIEW.winfo_height()
-            )
+            # Process frame only every N iterations
+            if frame_skip_counter % frame_skip_rate == 0:
+                try:
+                    if not modules.globals.map_faces and source_image:
+                        for frame_processor in frame_processors:
+                            if frame_processor.NAME == "DLC.FACE-ENHANCER":
+                                if modules.globals.fp_ui.get("face_enhancer", False):
+                                    temp_frame = frame_processor.process_frame(None, temp_frame)
+                            else:
+                                temp_frame = frame_processor.process_frame(source_image, temp_frame)
+                    elif modules.globals.map_faces:
+                        modules.globals.target_path = None
+                        for frame_processor in frame_processors:
+                            if frame_processor.NAME == "DLC.FACE-ENHANCER":
+                                if modules.globals.fp_ui.get("face_enhancer", False):
+                                    temp_frame = frame_processor.process_frame_v2(temp_frame)
+                            else:
+                                temp_frame = frame_processor.process_frame_v2(temp_frame)
+                    last_processed_frame = temp_frame.copy()
+                except Exception as e:
+                    print(f"Error processing frame: {e}")
+                    if last_processed_frame is not None:
+                        temp_frame = last_processed_frame.copy()
+            else:
+                # Use cached frame
+                if last_processed_frame is not None:
+                    temp_frame = last_processed_frame.copy()
 
-        if not modules.globals.map_faces:
-            if source_image is None and modules.globals.source_path:
-                source_image = get_one_face(cv2.imread(modules.globals.source_path))
+            frame_skip_counter += 1
 
-            for frame_processor in frame_processors:
-                if frame_processor.NAME == "DLC.FACE-ENHANCER":
-                    if modules.globals.fp_ui["face_enhancer"]:
-                        temp_frame = frame_processor.process_frame(None, temp_frame)
-                else:
-                    temp_frame = frame_processor.process_frame(source_image, temp_frame)
-        else:
-            modules.globals.target_path = None
-            for frame_processor in frame_processors:
-                if frame_processor.NAME == "DLC.FACE-ENHANCER":
-                    if modules.globals.fp_ui["face_enhancer"]:
-                        temp_frame = frame_processor.process_frame_v2(temp_frame)
-                else:
-                    temp_frame = frame_processor.process_frame_v2(temp_frame)
+            # Calculate FPS
+            current_time = time.time()
+            frame_count += 1
+            if current_time - prev_time >= fps_update_interval:
+                fps = frame_count / (current_time - prev_time)
+                frame_count = 0
+                prev_time = current_time
 
-        # Calculate and display FPS
-        current_time = time.time()
-        frame_count += 1
-        if current_time - prev_time >= fps_update_interval:
-            fps = frame_count / (current_time - prev_time)
-            frame_count = 0
-            prev_time = current_time
+            if modules.globals.show_fps:
+                cv2.putText(
+                    temp_frame,
+                    f"FPS: {fps:.1f}",
+                    (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    1,
+                    (0, 255, 0),
+                    2,
+                )
 
-        if modules.globals.show_fps:
-            cv2.putText(
-                temp_frame,
-                f"FPS: {fps:.1f}",
-                (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1,
-                (0, 255, 0),
-                2,
-            )
+            # Update display
+            try:
+                image = cv2.cvtColor(temp_frame, cv2.COLOR_BGR2RGB)
+                image = Image.fromarray(image)
+                image = ctk.CTkImage(image, size=(640, 360))
+                preview_label.configure(image=image)
+            except Exception as e:
+                pass
+            
+            # Update UI
+            ROOT.update()
 
-        image = cv2.cvtColor(temp_frame, cv2.COLOR_BGR2RGB)
-        image = Image.fromarray(image)
-        image = ImageOps.contain(
-            image, (temp_frame.shape[1], temp_frame.shape[0]), Image.LANCZOS
-        )
-        image = ctk.CTkImage(image, size=image.size)
-        preview_label.configure(image=image)
-        ROOT.update()
-
-        if PREVIEW.state() == "withdrawn":
+            if PREVIEW.state() == "withdrawn":
+                break
+                
+        except Exception as e:
+            print(f"Main loop error: {e}")
             break
 
     cap.release()
